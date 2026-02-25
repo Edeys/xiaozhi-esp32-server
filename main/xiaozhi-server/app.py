@@ -2,17 +2,15 @@ import sys
 import uuid
 import signal
 import asyncio
-from aioconsole import ainput
-from config.settings import load_config
-from config.logger import setup_logging
-from core.utils.util import get_local_ip, validate_mcp_endpoint
-from core.http_server import SimpleHttpServer
-from core.websocket_server import WebSocketServer
-from core.utils.util import check_ffmpeg_installed
-from core.utils.gc_manager import get_gc_manager
+import argparse
+from config.preflight_validator import (
+    ConfigValidationError,
+    format_validation_error,
+    validate_startup_config,
+)
 
 TAG = __name__
-logger = setup_logging()
+logger = None
 
 
 async def wait_for_exit() -> None:
@@ -39,13 +37,24 @@ async def wait_for_exit() -> None:
 
 async def monitor_stdin():
     """监控标准输入，消费回车键"""
+    from aioconsole import ainput
+
     while True:
         await ainput()  # 异步等待输入，消费回车
 
 
 async def main():
+    from config.config_loader import load_config
+    from config.logger import setup_logging
+    from core.http_server import SimpleHttpServer
+    from core.websocket_server import WebSocketServer
+    from core.utils.gc_manager import get_gc_manager
+    from core.utils.util import check_ffmpeg_installed, get_local_ip, validate_mcp_endpoint
+
+    global logger
     check_ffmpeg_installed()
     config = load_config()
+    logger = setup_logging()
 
     # auth_key优先级：配置文件server.auth_key > manager-api.secret > 自动生成
     # auth_key用于jwt认证，比如视觉分析接口的jwt认证、ota接口的token生成与websocket认证
@@ -145,7 +154,35 @@ async def main():
         print("服务器已关闭，程序退出。")
 
 
+def run_preflight_check() -> bool:
+    try:
+        validate_startup_config(require_custom_config=True)
+        return True
+    except ConfigValidationError as error:
+        print(format_validation_error(error), file=sys.stderr)
+        return False
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="xiaozhi-server")
+    parser.add_argument(
+        "--check-config",
+        action="store_true",
+        help="Validate configuration files and exit.",
+    )
+    return parser.parse_args()
+
+
 if __name__ == "__main__":
+    args = parse_args()
+
+    if not run_preflight_check():
+        sys.exit(1)
+
+    if args.check_config:
+        print("[CONFIG CHECK] OK")
+        sys.exit(0)
+
     try:
         asyncio.run(main())
     except KeyboardInterrupt:

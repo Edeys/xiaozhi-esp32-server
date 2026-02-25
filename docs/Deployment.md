@@ -187,6 +187,20 @@ python app.py
 ```
 这时，你就要留意日志信息，可以根据这个教程，判断是否成功了。[跳转到运行状态确认](#运行状态确认)
 
+启动前建议先做一次配置预检查：
+
+```
+# 只检查配置，不启动服务
+conda activate xiaozhi-esp32-server
+python app.py --check-config
+```
+
+常见修复项：
+- YAML缩进或冒号写错（报错会提示行号）
+- 缺少`server.websocket`
+- 缺少`selected_module.LLM`
+- `LLM.<selected_module.LLM>.api_key`为空
+
 
 # 汇总
 
